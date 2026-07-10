@@ -11,29 +11,60 @@
       speed: 285,
       response: 13,
       dashSpeed: 760,
-      dashDuration: 0.22,
-      dashCooldown: 1.3,
+      dashDuration: 0.23,
+      dashCooldown: 1.2,
       edgePadding: 14,
     },
     enemies: {
       firstSpawnDelay: 0.55,
-      baseSpawnInterval: 1.05,
-      minimumSpawnInterval: 0.3,
-      intervalRamp: 0.0058,
-      maximumCount: 68,
-      speedRamp: 0.0042,
-      maximumSpeedMultiplier: 1.9,
       spawnMargin: 42,
+      referenceArea: 960 * 720,
+      minimumAreaScale: 0.72,
+      chargerCap: 0.16,
+      interceptorCap: 0.32,
+      difficulty: [
+        { time: 0, interval: 1.15, speed: 1, cap: 12 },
+        { time: 30, interval: 1.02, speed: 1.04, cap: 20 },
+        { time: 75, interval: 0.86, speed: 1.1, cap: 28 },
+        { time: 120, interval: 0.74, speed: 1.18, cap: 34 },
+        { time: 180, interval: 0.65, speed: 1.28, cap: 38 },
+        { time: 240, interval: 0.6, speed: 1.36, cap: 42 },
+        { time: 300, interval: 0.6, speed: 1.42, cap: 42 },
+      ],
     },
     pickups: {
       crystalInterval: [4.2, 6.1],
-      powerInterval: [16, 22],
+      powerIntervalEarly: [15, 19],
+      powerIntervalLate: [13, 17],
       crystalLifetime: 11,
-      powerLifetime: 13,
+      powerLifetime: 15,
       maximumCrystals: 3,
       maximumPowerups: 2,
-      slowDuration: 6,
+      slowDuration: 7,
       slowFactor: 0.55,
+    },
+    combo: {
+      baseWindow: 3.5,
+      grazePoints: 25,
+      crystalPoints: 100,
+      grazeFlux: 8,
+      crystalFlux: 22,
+      grazeInnerGap: 6,
+      grazeOuterGap: 30,
+    },
+    overdrive: {
+      maximumFlux: 100,
+      baseDuration: 4,
+      speedMultiplier: 1.12,
+      dashRecoveryMultiplier: 2,
+    },
+    milestones: {
+      upgradeTimes: [60, 120, 180, 240, 300],
+      repeatStart: 360,
+      repeatInterval: 60,
+      repeatScore: 500,
+      resumeInvulnerability: 1.2,
+      spawnSuppression: 2,
     },
     effects: {
       maximumParticles: 260,
@@ -42,10 +73,94 @@
     },
   });
 
+  const UPGRADE_DEFINITIONS = Object.freeze([
+    {
+      id: "speed",
+      title: "脉冲推进",
+      description: "移动速度 +8%",
+      maxTier: 3,
+      apply: (game) => { game.playerSpeedMultiplier *= 1.08; },
+    },
+    {
+      id: "dashCooldown",
+      title: "相位回收",
+      description: "冲刺冷却 -10%",
+      maxTier: 3,
+      apply: (game) => { game.dashCooldownMultiplier *= 0.9; },
+    },
+    {
+      id: "dashDuration",
+      title: "延展核心",
+      description: "冲刺时间 +0.04s",
+      maxTier: 2,
+      apply: (game) => { game.dashDurationBonus += 0.04; },
+    },
+    {
+      id: "magnet",
+      title: "磁力场",
+      description: "拾取范围 +55px",
+      maxTier: 2,
+      apply: (game) => { game.magnetRadius += 55; },
+    },
+    {
+      id: "comboWindow",
+      title: "连击缓存",
+      description: "连击窗口 +0.75s",
+      maxTier: 2,
+      apply: (game) => { game.comboWindowBonus += 0.75; },
+    },
+    {
+      id: "overdriveDuration",
+      title: "超载矩阵",
+      description: "超载时间 +1s",
+      maxTier: 2,
+      apply: (game) => { game.overdriveDurationBonus += 1; },
+    },
+    {
+      id: "shieldCapacity",
+      title: "护盾电容",
+      description: "护盾容量提升并补充1层",
+      maxTier: 1,
+      apply: (game) => {
+        game.maximumShieldCharges = 2;
+        game.shieldCharges = Math.min(game.maximumShieldCharges, game.shieldCharges + 1);
+      },
+    },
+  ]);
+
   const byId = (...ids) => ids.map((id) => document.getElementById(id)).find(Boolean) || null;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const lerp = (start, end, amount) => start + (end - start) * amount;
   const randomBetween = (min, max) => min + Math.random() * (max - min);
+
+  function interpolateDifficulty(elapsed) {
+    const nodes = CONFIG.enemies.difficulty;
+    if (elapsed <= nodes[0].time) return { ...nodes[0] };
+
+    for (let index = 1; index < nodes.length; index += 1) {
+      const next = nodes[index];
+      if (elapsed <= next.time) {
+        const previous = nodes[index - 1];
+        const progress = (elapsed - previous.time) / (next.time - previous.time);
+        return {
+          time: elapsed,
+          interval: lerp(previous.interval, next.interval, progress),
+          speed: lerp(previous.speed, next.speed, progress),
+          cap: lerp(previous.cap, next.cap, progress),
+        };
+      }
+    }
+
+    return { ...nodes[nodes.length - 1] };
+  }
+
+  function comboMultiplier(count) {
+    if (count >= 15) return 5;
+    if (count >= 10) return 4;
+    if (count >= 6) return 3;
+    if (count >= 3) return 2;
+    return 1;
+  }
   const distanceSquared = (a, b) => {
     const dx = a.x - b.x;
     const dy = a.y - b.y;
@@ -152,9 +267,23 @@
       this.tone({ frequency: 930, endFrequency: 1320, duration: 0.12, type: "sine", volume: 0.045, delay: 0.055 });
     }
 
+    graze() {
+      this.tone({ frequency: 360, endFrequency: 680, duration: 0.075, type: "triangle", volume: 0.035 });
+    }
+
     powerup() {
       this.tone({ frequency: 280, endFrequency: 720, duration: 0.22, type: "triangle", volume: 0.065 });
       this.tone({ frequency: 420, endFrequency: 920, duration: 0.2, type: "sine", volume: 0.045, delay: 0.08 });
+    }
+
+    overdrive() {
+      this.tone({ frequency: 180, endFrequency: 780, duration: 0.32, type: "sawtooth", volume: 0.06 });
+      this.tone({ frequency: 520, endFrequency: 1040, duration: 0.28, type: "triangle", volume: 0.05, delay: 0.08 });
+    }
+
+    upgrade() {
+      this.tone({ frequency: 340, endFrequency: 680, duration: 0.18, type: "triangle", volume: 0.055 });
+      this.tone({ frequency: 510, endFrequency: 920, duration: 0.2, type: "sine", volume: 0.04, delay: 0.08 });
     }
 
     shieldBreak() {
@@ -178,9 +307,15 @@
         dashFill: byId("dash-fill", "dashMeter"),
         dashLabel: byId("dash-label"),
         powerup: byId("powerup-status", "powerupStatus"),
+        combo: byId("combo-status"),
+        fluxFill: byId("flux-fill"),
+        fluxLabel: byId("flux-label"),
         startScreen: byId("start-screen", "startScreen"),
         pauseScreen: byId("pause-screen", "pauseScreen"),
         gameOverScreen: byId("gameover-screen", "gameOverScreen"),
+        upgradeScreen: byId("upgrade-screen"),
+        upgradeOptions: byId("upgrade-options"),
+        upgradeKicker: byId("upgrade-kicker"),
         startButton: byId("start-button", "startButton"),
         resumeButton: byId("resume-button", "resumeButton"),
         restartButton: byId("restart-button", "restartButton"),
@@ -190,6 +325,7 @@
         finalBest: byId("final-best", "finalBest"),
         newRecord: byId("new-record"),
         joystick: byId("joystick-zone", "joystick"),
+        joystickBase: byId("joystick-base"),
         joystickKnob: byId("joystick-knob", "joystickKnob"),
         dashButton: byId("dash-button", "dashButton"),
         liveRegion: byId("live-region"),
@@ -219,6 +355,7 @@
       this.keys = new Set();
       this.touchVector = { x: 0, y: 0 };
       this.joystickPointerId = null;
+      this.joystickAnchor = null;
       this.stars = [];
       this.boundLoop = (time) => this.loop(time);
 
@@ -281,7 +418,20 @@
         this.audio.unlock();
         this.joystickPointerId = event.pointerId;
         zone.setPointerCapture?.(event.pointerId);
-        this.updateJoystick(event);
+        const rect = zone.getBoundingClientRect();
+        const baseSize = this.dom.joystickBase?.offsetWidth || 152;
+        const radius = baseSize / 2;
+        const localX = clamp(event.clientX - rect.left, radius, Math.max(radius, rect.width - radius));
+        const localY = clamp(event.clientY - rect.top, radius, Math.max(radius, rect.height - radius));
+        this.joystickAnchor = { x: event.clientX, y: event.clientY };
+        if (this.dom.joystickBase) {
+          this.dom.joystickBase.style.setProperty("--joystick-x", `${localX.toFixed(1)}px`);
+          this.dom.joystickBase.style.setProperty("--joystick-y", `${localY.toFixed(1)}px`);
+          this.dom.joystickBase.dataset.active = "true";
+        }
+        this.touchVector.x = 0;
+        this.touchVector.y = 0;
+        this.moveJoystickKnob(0, 0);
       });
 
       zone.addEventListener("pointermove", (event) => {
@@ -301,24 +451,24 @@
     }
 
     updateJoystick(event) {
-      const zone = this.dom.joystick;
-      if (!zone) return;
+      if (!this.joystickAnchor) return;
 
-      const rect = zone.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
-      const maximum = Math.min(rect.width, rect.height) * 0.32;
-      const rawX = event.clientX - centerX;
-      const rawY = event.clientY - centerY;
+      const baseRect = this.dom.joystickBase?.getBoundingClientRect();
+      const knobRect = this.dom.joystickKnob?.getBoundingClientRect();
+      const radius = Math.max(1, (baseRect?.width || 152) / 2);
+      const rawX = event.clientX - this.joystickAnchor.x;
+      const rawY = event.clientY - this.joystickAnchor.y;
       const direction = normalize(rawX, rawY, 0, 0);
-      const distance = Math.min(direction.length, maximum);
-      const strength = maximum > 0 ? distance / maximum : 0;
-      const deadZone = 0.12;
-      const adjustedStrength = strength <= deadZone ? 0 : (strength - deadZone) / (1 - deadZone);
+      const travel = direction.length / radius;
+      const adjustedStrength = clamp((travel - 0.08) / (0.65 - 0.08), 0, 1);
+      const maximumVisualTravel = Math.max(12, radius - (knobRect?.width || 62) / 2 - 6);
 
       this.touchVector.x = direction.x * adjustedStrength;
       this.touchVector.y = direction.y * adjustedStrength;
-      this.moveJoystickKnob(direction.x * distance, direction.y * distance);
+      this.moveJoystickKnob(
+        direction.x * adjustedStrength * maximumVisualTravel,
+        direction.y * adjustedStrength * maximumVisualTravel,
+      );
     }
 
     moveJoystickKnob(x, y) {
@@ -329,9 +479,15 @@
 
     resetJoystick() {
       this.joystickPointerId = null;
+      this.joystickAnchor = null;
       this.touchVector.x = 0;
       this.touchVector.y = 0;
       this.moveJoystickKnob(0, 0);
+      if (this.dom.joystickBase) {
+        this.dom.joystickBase.dataset.active = "false";
+        this.dom.joystickBase.style.removeProperty("--joystick-x");
+        this.dom.joystickBase.style.removeProperty("--joystick-y");
+      }
     }
 
     handleKeyDown(event) {
@@ -395,6 +551,7 @@
     }
 
     resize() {
+      if (this.joystickPointerId !== null) this.resetJoystick();
       const rect = this.dom.canvas.getBoundingClientRect();
       const nextWidth = Math.max(1, Math.round(rect.width || window.innerWidth));
       const nextHeight = Math.max(1, Math.round(rect.height || window.innerHeight));
@@ -439,13 +596,31 @@
     resetWorld() {
       this.elapsed = 0;
       this.score = 0;
+      this.bonusScore = 0;
       this.crystalCount = 0;
       this.enemySpawnTimer = CONFIG.enemies.firstSpawnDelay;
       this.crystalSpawnTimer = 2.6;
-      this.powerSpawnTimer = 12;
+      this.powerSpawnTimer = 10;
       this.slowRemaining = 0;
-      this.shieldActive = false;
+      this.shieldCharges = 0;
+      this.maximumShieldCharges = 1;
       this.hitGraceRemaining = 0;
+      this.spawnSuppressionRemaining = 0;
+      this.comboCount = 0;
+      this.comboRemaining = 0;
+      this.flux = 0;
+      this.overdriveRemaining = 0;
+      this.overdriveActiveThisFrame = false;
+      this.nextUpgradeIndex = 0;
+      this.nextRepeatMilestone = CONFIG.milestones.repeatStart;
+      this.pendingUpgradeIds = [];
+      this.upgradeLevels = Object.fromEntries(UPGRADE_DEFINITIONS.map((upgrade) => [upgrade.id, 0]));
+      this.playerSpeedMultiplier = 1;
+      this.dashCooldownMultiplier = 1;
+      this.dashDurationBonus = 0;
+      this.magnetRadius = 0;
+      this.comboWindowBonus = 0;
+      this.overdriveDurationBonus = 0;
       this.shake = 0;
       this.trailTimer = 0;
       this.enemies = [];
@@ -533,6 +708,7 @@
       this.toggleScreen(this.dom.startScreen, state === "ready");
       this.toggleScreen(this.dom.pauseScreen, state === "paused");
       this.toggleScreen(this.dom.gameOverScreen, state === "gameover");
+      this.toggleScreen(this.dom.upgradeScreen, state === "upgrading");
 
       if (this.dom.pauseButton) {
         const paused = state === "paused";
@@ -585,8 +761,8 @@
 
       this.player.dashDirectionX = direction.x;
       this.player.dashDirectionY = direction.y;
-      this.player.dashRemaining = CONFIG.player.dashDuration;
-      this.player.dashCooldownRemaining = CONFIG.player.dashCooldown;
+      this.player.dashRemaining = this.getDashDuration();
+      this.player.dashCooldownRemaining = this.getDashCooldown();
       this.player.vx = direction.x * CONFIG.player.dashSpeed;
       this.player.vy = direction.y * CONFIG.player.dashSpeed;
       this.shake = Math.max(this.shake, 3.5);
@@ -611,28 +787,134 @@
     }
 
     update(delta) {
-      this.elapsed += delta;
+      const nextMilestone = CONFIG.milestones.upgradeTimes[this.nextUpgradeIndex];
+      const reachesUpgrade = Number.isFinite(nextMilestone)
+        && this.elapsed < nextMilestone
+        && this.elapsed + delta >= nextMilestone;
+      const simulationDelta = reachesUpgrade ? nextMilestone - this.elapsed : delta;
+
+      this.elapsed += simulationDelta;
       this.score = this.calculateScore();
-      this.slowRemaining = Math.max(0, this.slowRemaining - delta);
-      this.hitGraceRemaining = Math.max(0, this.hitGraceRemaining - delta);
+      this.overdriveActiveThisFrame = this.overdriveRemaining > 0;
+      this.slowRemaining = Math.max(0, this.slowRemaining - simulationDelta);
+      this.hitGraceRemaining = Math.max(0, this.hitGraceRemaining - simulationDelta);
+      this.spawnSuppressionRemaining = Math.max(0, this.spawnSuppressionRemaining - simulationDelta);
+      this.overdriveRemaining = Math.max(0, this.overdriveRemaining - simulationDelta);
+      if (this.comboCount > 0 && !this.overdriveActiveThisFrame) {
+        this.comboRemaining = Math.max(0, this.comboRemaining - simulationDelta);
+        if (this.comboRemaining <= 0) this.comboCount = 0;
+      }
 
       const wasDashing = this.player.dashRemaining > 0;
-      this.updatePlayer(delta);
-      this.updateSpawning(delta);
-      this.updateEnemies(delta);
-      this.updatePickups(delta);
+      this.updatePlayer(simulationDelta);
+      this.updateSpawning(simulationDelta);
+      this.updateEnemies(simulationDelta);
+      this.updatePickups(simulationDelta);
       this.handleCollisions();
-      this.updateEffects(delta);
+      this.updateEffects(simulationDelta);
 
       if (this.state === "running") {
-        this.updateTrail(delta, wasDashing || this.player.dashRemaining > 0);
+        this.updateTrail(simulationDelta, wasDashing || this.player.dashRemaining > 0);
+        this.updateMilestones();
         this.updateHud();
       }
     }
 
+    getDashCooldown() {
+      return Math.max(0.85, CONFIG.player.dashCooldown * this.dashCooldownMultiplier);
+    }
+
+    getDashDuration() {
+      return CONFIG.player.dashDuration + this.dashDurationBonus;
+    }
+
+    getComboWindow() {
+      return CONFIG.combo.baseWindow + this.comboWindowBonus;
+    }
+
+    updateMilestones() {
+      const upgradeTimes = CONFIG.milestones.upgradeTimes;
+      if (this.nextUpgradeIndex < upgradeTimes.length && this.elapsed >= upgradeTimes[this.nextUpgradeIndex]) {
+        const milestone = upgradeTimes[this.nextUpgradeIndex];
+        const milestoneIndex = this.nextUpgradeIndex;
+        this.nextUpgradeIndex += 1;
+        this.showUpgradeChoices(milestone, milestoneIndex);
+        return true;
+      }
+
+      while (this.elapsed >= this.nextRepeatMilestone) {
+        this.bonusScore += CONFIG.milestones.repeatScore;
+        const kind = this.choosePowerupKind();
+        this.spawnPickup(kind);
+        this.addFloater(this.player.x, this.player.y - 34, `+${CONFIG.milestones.repeatScore} 里程奖励`, "#ffe66d");
+        this.spawnBurst(this.player.x, this.player.y, "#ffe66d", 18, 150);
+        this.audio.powerup();
+        this.nextRepeatMilestone += CONFIG.milestones.repeatInterval;
+      }
+      this.score = this.calculateScore();
+      return false;
+    }
+
+    showUpgradeChoices(milestone, milestoneIndex) {
+      const available = UPGRADE_DEFINITIONS
+        .filter((upgrade) => this.upgradeLevels[upgrade.id] < upgrade.maxTier)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 3);
+
+      this.pendingUpgradeIds = available.map((upgrade) => upgrade.id);
+      if (this.dom.upgradeKicker) {
+        this.dom.upgradeKicker.textContent = `SIGNAL EVOLUTION / ${formatTime(milestone)} / 0${milestoneIndex + 1}`;
+      }
+      if (this.dom.upgradeOptions) {
+        this.dom.upgradeOptions.replaceChildren();
+        for (const upgrade of available) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "upgrade-option";
+          button.dataset.upgradeId = upgrade.id;
+
+          const title = document.createElement("strong");
+          title.textContent = upgrade.title;
+          const description = document.createElement("span");
+          description.textContent = upgrade.description;
+          const level = document.createElement("small");
+          level.textContent = `等级 ${this.upgradeLevels[upgrade.id] + 1} / ${upgrade.maxTier}`;
+          button.append(title, description, level);
+          button.addEventListener("click", () => this.chooseUpgrade(upgrade.id), { once: true });
+          this.dom.upgradeOptions.append(button);
+        }
+      }
+
+      this.clearInput();
+      this.setState("upgrading");
+      this.announce(`存活 ${Math.floor(milestone)} 秒，选择一项升级`);
+      this.dom.upgradeOptions?.querySelector("button")?.focus?.();
+    }
+
+    chooseUpgrade(id) {
+      if (this.state !== "upgrading" || !this.pendingUpgradeIds.includes(id)) return;
+      const upgrade = UPGRADE_DEFINITIONS.find((item) => item.id === id);
+      if (!upgrade || this.upgradeLevels[id] >= upgrade.maxTier) return;
+
+      this.pendingUpgradeIds = [];
+      this.upgradeLevels[id] += 1;
+      upgrade.apply(this);
+      this.hitGraceRemaining = CONFIG.milestones.resumeInvulnerability;
+      this.spawnSuppressionRemaining = CONFIG.milestones.spawnSuppression;
+      this.audio.upgrade();
+      this.setState("running");
+      this.lastFrameTime = performance.now();
+      this.updateHud();
+      this.announce(`${upgrade.title} 已升级至 ${this.upgradeLevels[id]} 级`);
+      document.activeElement?.blur?.();
+    }
+
     updatePlayer(delta) {
       const player = this.player;
-      player.dashCooldownRemaining = Math.max(0, player.dashCooldownRemaining - delta);
+      const cooldownRecovery = this.overdriveActiveThisFrame
+        ? CONFIG.overdrive.dashRecoveryMultiplier
+        : 1;
+      player.dashCooldownRemaining = Math.max(0, player.dashCooldownRemaining - delta * cooldownRecovery);
 
       const dashDelta = Math.min(delta, player.dashRemaining);
       const normalDelta = Math.max(0, delta - dashDelta);
@@ -657,8 +939,10 @@
 
         const movementDelta = dashDelta === 0 ? delta : normalDelta;
         const response = 1 - Math.exp(-CONFIG.player.response * movementDelta);
-        player.vx = lerp(player.vx, input.x * CONFIG.player.speed, response);
-        player.vy = lerp(player.vy, input.y * CONFIG.player.speed, response);
+        const overdriveSpeed = this.overdriveActiveThisFrame ? CONFIG.overdrive.speedMultiplier : 1;
+        const movementSpeed = CONFIG.player.speed * this.playerSpeedMultiplier * overdriveSpeed;
+        player.vx = lerp(player.vx, input.x * movementSpeed, response);
+        player.vy = lerp(player.vy, input.y * movementSpeed, response);
         player.x += player.vx * movementDelta;
         player.y += player.vy * movementDelta;
         this.clampPlayer();
@@ -672,14 +956,13 @@
     }
 
     updateSpawning(delta) {
-      this.enemySpawnTimer -= delta;
-      if (this.enemySpawnTimer <= 0) {
-        if (this.enemies.length < CONFIG.enemies.maximumCount) this.spawnEnemy();
-        const interval = Math.max(
-          CONFIG.enemies.minimumSpawnInterval,
-          CONFIG.enemies.baseSpawnInterval - this.elapsed * CONFIG.enemies.intervalRamp,
-        );
-        this.enemySpawnTimer += interval * randomBetween(0.84, 1.18);
+      if (this.spawnSuppressionRemaining <= 0) {
+        this.enemySpawnTimer -= delta;
+        if (this.enemySpawnTimer <= 0) {
+          if (this.enemies.length < this.getEnemyLimit()) this.spawnEnemy();
+          const difficulty = interpolateDifficulty(this.elapsed);
+          this.enemySpawnTimer = difficulty.interval * randomBetween(0.84, 1.18);
+        }
       }
 
       this.crystalSpawnTimer -= delta;
@@ -693,24 +976,59 @@
       const powerCount = this.pickups.filter((pickup) => pickup.kind !== "crystal").length;
       if (this.powerSpawnTimer <= 0) {
         if (powerCount < CONFIG.pickups.maximumPowerups) {
-          const kind = this.shieldActive && this.slowRemaining <= 0
-            ? "slow"
-            : this.slowRemaining > 0 && !this.shieldActive
-              ? "shield"
-              : Math.random() < 0.5 ? "shield" : "slow";
-          this.spawnPickup(kind);
+          this.spawnPickup(this.choosePowerupKind());
         }
-        this.powerSpawnTimer = randomBetween(...CONFIG.pickups.powerInterval);
+        const interval = this.elapsed < 75
+          ? CONFIG.pickups.powerIntervalEarly
+          : CONFIG.pickups.powerIntervalLate;
+        this.powerSpawnTimer = randomBetween(...interval);
       }
     }
 
+    choosePowerupKind() {
+      if (this.shieldCharges >= this.maximumShieldCharges) return "slow";
+      if (this.slowRemaining > 0) return "shield";
+      return Math.random() < 0.5 ? "shield" : "slow";
+    }
+
+    getEnemyLimit() {
+      const difficulty = interpolateDifficulty(this.elapsed);
+      const areaScale = clamp(
+        Math.sqrt((this.width * this.height) / CONFIG.enemies.referenceArea),
+        CONFIG.enemies.minimumAreaScale,
+        1,
+      );
+      return Math.max(1, Math.floor(difficulty.cap * areaScale));
+    }
+
+    getEnemyMix() {
+      if (this.elapsed < 30) return { chaser: 1, interceptor: 0, charger: 0 };
+      if (this.elapsed < 75) return { chaser: 0.78, interceptor: 0.22, charger: 0 };
+      if (this.elapsed < 150) return { chaser: 0.58, interceptor: 0.28, charger: 0.14 };
+      return { chaser: 0.5, interceptor: 0.3, charger: 0.2 };
+    }
+
     chooseEnemyKind() {
-      const roll = Math.random();
-      if (this.elapsed < 20) return "chaser";
-      if (this.elapsed < 45) return roll < 0.7 ? "chaser" : "interceptor";
-      if (roll < 0.5) return "chaser";
-      if (roll < 0.8) return "interceptor";
-      return "charger";
+      const mix = this.getEnemyMix();
+      const limit = this.getEnemyLimit();
+      const counts = { chaser: 0, interceptor: 0, charger: 0 };
+      for (const enemy of this.enemies) counts[enemy.kind] += 1;
+
+      const interceptorLimit = Math.floor(limit * CONFIG.enemies.interceptorCap);
+      const chargerLimit = Math.floor(limit * CONFIG.enemies.chargerCap);
+      const candidates = [
+        { kind: "chaser", weight: mix.chaser, allowed: true },
+        { kind: "interceptor", weight: mix.interceptor, allowed: counts.interceptor < interceptorLimit },
+        { kind: "charger", weight: mix.charger, allowed: counts.charger < chargerLimit },
+      ].filter((candidate) => candidate.allowed && candidate.weight > 0);
+
+      const totalWeight = candidates.reduce((sum, candidate) => sum + candidate.weight, 0);
+      let roll = Math.random() * totalWeight;
+      for (const candidate of candidates) {
+        roll -= candidate.weight;
+        if (roll <= 0) return candidate.kind;
+      }
+      return "chaser";
     }
 
     spawnEnemy() {
@@ -718,9 +1036,9 @@
       const position = this.edgeSpawnPosition();
       const towardPlayer = normalize(this.player.x - position.x, this.player.y - position.y);
       const definitions = {
-        chaser: { radius: 12, speed: 92, lifetime: randomBetween(27, 34) },
-        interceptor: { radius: 10, speed: 122, lifetime: randomBetween(25, 31) },
-        charger: { radius: 16, speed: 0, lifetime: randomBetween(31, 38) },
+        chaser: { radius: 12, speed: 92, lifetime: randomBetween(20, 25) },
+        interceptor: { radius: 10, speed: 122, lifetime: randomBetween(18, 23) },
+        charger: { radius: 16, speed: 0, lifetime: randomBetween(24, 29) },
       };
       const definition = definitions[kind];
 
@@ -738,6 +1056,7 @@
         state: kind === "charger" ? "telegraph" : "active",
         stateTimer: kind === "charger" ? 1.05 : 0,
         pulse: Math.random() * Math.PI * 2,
+        grazed: false,
         dead: false,
       });
     }
@@ -753,10 +1072,7 @@
 
     updateEnemies(delta) {
       const slowMultiplier = this.slowRemaining > 0 ? CONFIG.pickups.slowFactor : 1;
-      const speedMultiplier = Math.min(
-        CONFIG.enemies.maximumSpeedMultiplier,
-        1 + this.elapsed * CONFIG.enemies.speedRamp,
-      );
+      const speedMultiplier = interpolateDifficulty(this.elapsed).speed;
 
       for (const enemy of this.enemies) {
         enemy.lifetime -= delta;
@@ -865,6 +1181,20 @@
       for (const pickup of this.pickups) {
         pickup.lifetime -= delta;
         pickup.rotation += delta * (pickup.kind === "crystal" ? 2.1 : 1.2);
+        if (!pickup.dead && this.magnetRadius > 0) {
+          const direction = normalize(this.player.x - pickup.x, this.player.y - pickup.y, 0, 0);
+          const pickupRadius = this.player.radius + pickup.radius;
+          const attractionRadius = pickupRadius + this.magnetRadius;
+          if (direction.length > pickupRadius && direction.length <= attractionRadius) {
+            const proximity = 1 - (direction.length - pickupRadius) / this.magnetRadius;
+            const travel = Math.min(
+              direction.length - pickupRadius,
+              (170 + proximity * 280) * delta,
+            );
+            pickup.x += direction.x * travel;
+            pickup.y += direction.y * travel;
+          }
+        }
         if (pickup.lifetime <= 0) pickup.dead = true;
       }
       this.pickups = this.pickups.filter((pickup) => !pickup.dead);
@@ -882,42 +1212,80 @@
       }
       this.pickups = this.pickups.filter((pickup) => !pickup.dead);
 
-      if (player.dashRemaining > 0 || player.dashInvulnerableThisFrame || this.hitGraceRemaining > 0) return;
-
+      const invulnerable = player.dashRemaining > 0
+        || player.dashInvulnerableThisFrame
+        || this.hitGraceRemaining > 0;
       for (const enemy of this.enemies) {
-        const chargerIsDangerous = enemy.kind !== "charger" || enemy.state === "charge";
-        if (enemy.dead || !chargerIsDangerous) continue;
+        if (!this.isEnemyDangerous(enemy)) continue;
 
         const combinedRadius = player.radius + enemy.radius * 0.82;
-        if (distanceSquared(player, enemy) <= combinedRadius * combinedRadius) {
-          if (this.shieldActive) {
-            this.shieldActive = false;
+        if (!invulnerable && distanceSquared(player, enemy) <= combinedRadius * combinedRadius) {
+          if (this.shieldCharges > 0) {
+            this.shieldCharges -= 1;
             this.hitGraceRemaining = 0.55;
             enemy.dead = true;
             this.shake = Math.max(this.shake, 8);
             this.spawnBurst(player.x, player.y, "#58a6ff", 28, 210);
-            this.addFloater(player.x, player.y - 24, "护盾破裂", "#82c8ff");
+            this.addFloater(
+              player.x,
+              player.y - 24,
+              this.shieldCharges > 0 ? `护盾剩余 ${this.shieldCharges}` : "护盾破裂",
+              "#82c8ff",
+            );
             this.audio.shieldBreak();
-            break;
+            this.enemies = this.enemies.filter((item) => !item.dead);
+            return;
           }
 
           this.endGame();
-          break;
+          return;
+        }
+      }
+
+      for (const enemy of this.enemies) {
+        if (!this.isEnemyDangerous(enemy) || enemy.grazed) continue;
+        const combinedRadius = player.radius + enemy.radius * 0.82;
+        const distance = Math.sqrt(distanceSquared(player, enemy));
+        const inner = combinedRadius + CONFIG.combo.grazeInnerGap;
+        const outer = combinedRadius + CONFIG.combo.grazeOuterGap;
+        if (distance >= inner && distance <= outer) {
+          enemy.grazed = true;
+          this.awardComboEvent(
+            CONFIG.combo.grazePoints,
+            CONFIG.combo.grazeFlux,
+            enemy.x,
+            enemy.y,
+            "擦弹",
+            "#ffb85c",
+          );
+          this.spawnBurst(enemy.x, enemy.y, "#ffb85c", 7, 90);
+          this.audio.graze();
         }
       }
 
       this.enemies = this.enemies.filter((enemy) => !enemy.dead);
     }
 
+    isEnemyDangerous(enemy) {
+      return !enemy.dead && (enemy.kind !== "charger" || enemy.state === "charge");
+    }
+
     collectPickup(pickup) {
       if (pickup.kind === "crystal") {
         this.crystalCount += 1;
-        this.addFloater(pickup.x, pickup.y - 18, "+100", "#ffe66d");
+        this.awardComboEvent(
+          CONFIG.combo.crystalPoints,
+          CONFIG.combo.crystalFlux,
+          pickup.x,
+          pickup.y - 18,
+          "晶体",
+          "#ffe66d",
+        );
         this.spawnBurst(pickup.x, pickup.y, "#ffe66d", 16, 145);
         this.audio.crystal();
       } else if (pickup.kind === "shield") {
-        this.shieldActive = true;
-        this.addFloater(pickup.x, pickup.y - 18, "护盾充能", "#82c8ff");
+        this.shieldCharges = Math.min(this.maximumShieldCharges, this.shieldCharges + 1);
+        this.addFloater(pickup.x, pickup.y - 18, `护盾 ${this.shieldCharges}/${this.maximumShieldCharges}`, "#82c8ff");
         this.spawnBurst(pickup.x, pickup.y, "#58a6ff", 22, 165);
         this.audio.powerup();
       } else {
@@ -931,8 +1299,36 @@
       this.updateHud();
     }
 
+    awardComboEvent(basePoints, fluxGain, x, y, label, color) {
+      this.comboCount += 1;
+      this.comboRemaining = this.getComboWindow();
+      const multiplier = comboMultiplier(this.comboCount);
+      const awardedPoints = basePoints * multiplier;
+      this.bonusScore += awardedPoints;
+      this.addFlux(fluxGain);
+      this.addFloater(x, y, `${label} +${awardedPoints}  x${multiplier}`, color);
+      this.score = this.calculateScore();
+    }
+
+    addFlux(amount) {
+      if (this.overdriveRemaining > 0) return;
+      this.flux = Math.min(CONFIG.overdrive.maximumFlux, this.flux + amount);
+      if (this.flux >= CONFIG.overdrive.maximumFlux) this.activateOverdrive();
+    }
+
+    activateOverdrive() {
+      this.flux = 0;
+      this.overdriveRemaining = CONFIG.overdrive.baseDuration + this.overdriveDurationBonus;
+      this.overdriveActiveThisFrame = true;
+      this.shake = Math.max(this.shake, 5);
+      this.spawnBurst(this.player.x, this.player.y, "#ffb85c", 32, 205);
+      this.addFloater(this.player.x, this.player.y - 32, "能量超载", "#fff4b8");
+      this.audio.overdrive();
+      this.announce("能量超载启动");
+    }
+
     calculateScore() {
-      return Math.floor(this.elapsed * 10) + this.crystalCount * 100;
+      return Math.floor(this.elapsed * 10) + this.bonusScore;
     }
 
     updateTrail(delta, dashing) {
@@ -1005,9 +1401,10 @@
       if (this.dom.best) this.dom.best.textContent = Math.max(this.bestScore, this.score).toString().padStart(5, "0");
       if (this.dom.time) this.dom.time.textContent = formatTime(this.elapsed);
 
+      const dashCooldown = this.getDashCooldown();
       const dashProgress = this.player.dashCooldownRemaining <= 0
         ? 1
-        : 1 - this.player.dashCooldownRemaining / CONFIG.player.dashCooldown;
+        : 1 - this.player.dashCooldownRemaining / dashCooldown;
       if (this.dom.dashFill) {
         this.dom.dashFill.style.width = `${(clamp(dashProgress, 0, 1) * 100).toFixed(1)}%`;
       }
@@ -1025,10 +1422,34 @@
 
       if (this.dom.powerup) {
         const statuses = [];
-        if (this.shieldActive) statuses.push("护盾");
+        if (this.shieldCharges > 0) statuses.push(`护盾 ${this.shieldCharges}/${this.maximumShieldCharges}`);
         if (this.slowRemaining > 0) statuses.push(`时缓 ${this.slowRemaining.toFixed(1)}s`);
-        this.dom.powerup.textContent = statuses.length ? statuses.join(" · ") : "未激活";
+        this.dom.powerup.textContent = statuses.length ? statuses.join(" · ") : "无强化";
         this.dom.powerup.dataset.active = String(statuses.length > 0);
+      }
+
+      if (this.dom.combo) {
+        const multiplier = comboMultiplier(this.comboCount);
+        const value = this.dom.combo.querySelector("strong");
+        if (value) value.textContent = `x${multiplier}`;
+        this.dom.combo.dataset.active = String(this.comboCount > 0);
+        this.dom.combo.title = this.comboCount > 0
+          ? `${this.comboCount} 连击，剩余 ${this.comboRemaining.toFixed(1)} 秒`
+          : "尚未连击";
+      }
+
+      const overdriveActive = this.overdriveRemaining > 0;
+      const fluxProgress = overdriveActive
+        ? 1
+        : this.flux / CONFIG.overdrive.maximumFlux;
+      if (this.dom.fluxFill) {
+        this.dom.fluxFill.style.width = `${(clamp(fluxProgress, 0, 1) * 100).toFixed(1)}%`;
+        this.dom.fluxFill.closest(".flux-status")?.setAttribute("data-active", String(overdriveActive));
+      }
+      if (this.dom.fluxLabel) {
+        this.dom.fluxLabel.textContent = overdriveActive
+          ? `超载 ${this.overdriveRemaining.toFixed(1)}s`
+          : `${Math.round(this.flux)}%`;
       }
     }
 
@@ -1131,15 +1552,16 @@
       const player = this.player;
       const angle = Math.atan2(player.directionY, player.directionX) + Math.PI / 2;
       const dashing = player.dashRemaining > 0;
+      const overdriveActive = this.overdriveRemaining > 0;
 
       context.save();
       context.translate(player.x, player.y);
       context.rotate(angle);
       context.globalCompositeOperation = "lighter";
-      context.shadowColor = "#2de2ff";
-      context.shadowBlur = dashing ? 28 : 18;
+      context.shadowColor = overdriveActive ? "#ffb85c" : "#2de2ff";
+      context.shadowBlur = dashing ? 28 : overdriveActive ? 25 : 18;
 
-      context.fillStyle = dashing ? "#ffffff" : "#b8f7ff";
+      context.fillStyle = dashing ? "#ffffff" : overdriveActive ? "#fff4b8" : "#b8f7ff";
       context.beginPath();
       context.moveTo(0, -18);
       context.lineTo(12, 12);
@@ -1148,12 +1570,12 @@
       context.closePath();
       context.fill();
 
-      context.strokeStyle = "#2de2ff";
+      context.strokeStyle = overdriveActive ? "#ffb85c" : "#2de2ff";
       context.lineWidth = 2;
       context.stroke();
       context.restore();
 
-      if (this.shieldActive) {
+      if (this.shieldCharges > 0) {
         context.save();
         context.translate(player.x, player.y);
         context.rotate(this.ambientTime * 1.9);
@@ -1164,6 +1586,25 @@
         context.setLineDash([7, 5]);
         context.beginPath();
         context.arc(0, 0, 24, 0, Math.PI * 2);
+        context.stroke();
+        if (this.shieldCharges > 1) {
+          context.rotate(-this.ambientTime * 3.1);
+          context.strokeStyle = "rgba(184, 247, 255, 0.72)";
+          context.beginPath();
+          context.arc(0, 0, 29, 0, Math.PI * 2);
+          context.stroke();
+        }
+        context.restore();
+      }
+
+      if (overdriveActive) {
+        context.save();
+        context.strokeStyle = `rgba(255, 184, 92, ${0.42 + Math.sin(this.ambientTime * 18) * 0.14})`;
+        context.shadowColor = "#ffb85c";
+        context.shadowBlur = 18;
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(player.x, player.y, 27 + Math.sin(this.ambientTime * 12) * 3, 0, Math.PI * 2);
         context.stroke();
         context.restore();
       }

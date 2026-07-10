@@ -34,6 +34,7 @@ body {
 
 body {
   min-height: 100svh;
+  min-height: 100dvh;
   color: var(--text);
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
@@ -58,6 +59,7 @@ button:focus-visible {
   width: 100vw;
   height: 100vh;
   height: 100svh;
+  height: 100dvh;
   overflow: hidden;
   isolation: isolate;
   background:
@@ -146,6 +148,8 @@ button:focus-visible {
 
 .metric,
 .dash-status,
+.combo-status,
+.flux-status,
 .powerup-status,
 .icon-button {
   border: 1px solid var(--line);
@@ -247,6 +251,18 @@ button:focus-visible {
   margin-top: 9px;
 }
 
+.run-status,
+.flux-copy {
+  display: flex;
+  align-items: center;
+}
+
+.run-status {
+  min-width: 0;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .dash-status {
   width: clamp(190px, 28vw, 280px);
   padding: 8px 11px 9px;
@@ -297,6 +313,86 @@ button:focus-visible {
   font-weight: 700;
   letter-spacing: 0;
   text-align: center;
+}
+
+.combo-status {
+  display: flex;
+  min-width: 82px;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: Consolas, "SFMono-Regular", monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.combo-status strong {
+  color: var(--cyan-soft);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 12px rgba(101, 247, 255, 0.35);
+}
+
+.combo-status[data-active="true"] {
+  border-color: rgba(255, 184, 92, 0.55);
+  color: var(--amber);
+}
+
+.combo-status[data-active="true"] strong {
+  color: #ffe4a6;
+  text-shadow: 0 0 14px rgba(255, 184, 92, 0.5);
+}
+
+.flux-status {
+  width: clamp(140px, 20vw, 218px);
+  min-height: 35px;
+  padding: 6px 9px 7px;
+  border-radius: 4px;
+}
+
+.flux-copy {
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-family: Consolas, "SFMono-Regular", monospace;
+  font-size: 0.57rem;
+  font-weight: 700;
+}
+
+.flux-copy strong {
+  color: var(--cyan-soft);
+  font-size: 0.61rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.flux-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(142, 167, 188, 0.17);
+}
+
+.flux-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--magenta), var(--amber), var(--cyan));
+  box-shadow: 0 0 12px rgba(255, 79, 184, 0.6);
+  transition: width 100ms linear;
+}
+
+.flux-status[data-active="true"] {
+  border-color: rgba(255, 184, 92, 0.68);
+  box-shadow: inset 0 0 18px rgba(255, 184, 92, 0.06), 0 0 18px rgba(255, 79, 184, 0.12);
+}
+
+.flux-status[data-active="true"] .flux-fill {
+  background: linear-gradient(90deg, var(--amber), #fff4b8, var(--cyan));
 }
 
 .powerup-status:not(:empty) {
@@ -527,6 +623,104 @@ button:focus-visible {
   display: none;
 }
 
+.upgrade-screen {
+  background:
+    linear-gradient(rgba(2, 3, 10, 0.8), rgba(7, 4, 17, 0.88)),
+    rgba(2, 3, 10, 0.78);
+}
+
+.upgrade-panel {
+  width: min(94vw, 880px);
+  padding: clamp(26px, 4vw, 44px);
+}
+
+.upgrade-panel h2 {
+  font-size: 4.4rem;
+}
+
+.upgrade-prompt {
+  margin: 14px 0 22px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.upgrade-options {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.upgrade-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 154px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(101, 247, 255, 0.28);
+  border-radius: 6px;
+  background: linear-gradient(145deg, rgba(13, 25, 48, 0.94), rgba(9, 8, 26, 0.96));
+  box-shadow: inset 0 0 24px rgba(101, 247, 255, 0.035);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  touch-action: manipulation;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.upgrade-option::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--magenta), transparent 82%);
+  content: "";
+}
+
+.upgrade-option:hover,
+.upgrade-option:focus-visible {
+  border-color: rgba(101, 247, 255, 0.72);
+  background: linear-gradient(145deg, rgba(17, 38, 63, 0.98), rgba(18, 10, 42, 0.98));
+  box-shadow: inset 0 0 30px rgba(101, 247, 255, 0.07), 0 0 24px rgba(101, 247, 255, 0.1);
+  transform: translateY(-3px);
+}
+
+.upgrade-option:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.upgrade-option strong,
+.upgrade-option-title {
+  display: block;
+  color: var(--cyan-soft);
+  font-size: 1.02rem;
+  line-height: 1.25;
+}
+
+.upgrade-option span,
+.upgrade-option-description {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.upgrade-option small,
+.upgrade-option-level {
+  display: block;
+  color: var(--amber);
+  font-family: Consolas, "SFMono-Regular", monospace;
+  font-size: 0.61rem;
+  font-weight: 700;
+}
+
 .touch-controls {
   position: absolute;
   inset: 0;
@@ -538,23 +732,50 @@ button:focus-visible {
 .joystick-zone,
 .dash-button {
   position: absolute;
-  bottom: calc(24px + var(--safe-bottom));
   pointer-events: auto;
   touch-action: none;
 }
 
 .joystick-zone {
-  left: calc(24px + var(--safe-left));
-  width: 128px;
-  height: 128px;
-  border: 1px solid rgba(101, 247, 255, 0.2);
+  --joystick-size: 152px;
+  right: calc(12px + var(--safe-right));
+  bottom: calc(12px + var(--safe-bottom));
+  width: min(54vw, 360px);
+  height: min(42dvh, 340px);
+  min-width: 190px;
+  min-height: 190px;
+}
+
+.joystick-base {
+  position: absolute;
+  top: clamp(
+    calc(var(--joystick-size) / 2),
+    var(--joystick-y, calc(100% - (var(--joystick-size) / 2))),
+    calc(100% - (var(--joystick-size) / 2))
+  );
+  left: clamp(
+    calc(var(--joystick-size) / 2),
+    var(--joystick-x, calc(100% - (var(--joystick-size) / 2))),
+    calc(100% - (var(--joystick-size) / 2))
+  );
+  width: var(--joystick-size);
+  height: var(--joystick-size);
+  border: 1px solid rgba(101, 247, 255, 0.28);
   border-radius: 50%;
-  background:
-    radial-gradient(circle, rgba(101, 247, 255, 0.04) 0 17%, transparent 18%),
-    rgba(5, 11, 25, 0.32);
-  box-shadow: inset 0 0 30px rgba(101, 247, 255, 0.035), 0 0 25px rgba(0, 0, 0, 0.15);
+  background: radial-gradient(circle, rgba(101, 247, 255, 0.055) 0 17%, transparent 18%), rgba(5, 11, 25, 0.38);
+  box-shadow: inset 0 0 34px rgba(101, 247, 255, 0.05), 0 0 28px rgba(0, 0, 0, 0.17);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  opacity: 0.72;
+  transform: translate(-50%, -50%);
+  transition: opacity 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  will-change: top, left;
+}
+
+.joystick-base[data-active="true"] {
+  border-color: rgba(101, 247, 255, 0.6);
+  box-shadow: inset 0 0 34px rgba(101, 247, 255, 0.08), 0 0 28px rgba(101, 247, 255, 0.13);
+  opacity: 1;
 }
 
 .joystick-ring {
@@ -568,8 +789,8 @@ button:focus-visible {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 52px;
-  height: 52px;
+  width: 62px;
+  height: 62px;
   border: 1px solid rgba(101, 247, 255, 0.62);
   border-radius: 50%;
   background: radial-gradient(circle at 38% 35%, rgba(184, 251, 255, 0.3), rgba(39, 105, 133, 0.24));
@@ -582,10 +803,11 @@ button:focus-visible {
 }
 
 .dash-button {
-  right: calc(27px + var(--safe-right));
+  bottom: calc(24px + var(--safe-bottom));
+  left: calc(24px + var(--safe-left));
   display: grid;
-  width: 102px;
-  height: 102px;
+  width: 108px;
+  height: 108px;
   place-content: center;
   gap: 0;
   padding: 0;
@@ -601,8 +823,8 @@ button:focus-visible {
 }
 
 .dash-button-icon {
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   color: var(--cyan);
   fill: none;
   stroke: currentColor;
@@ -610,6 +832,12 @@ button:focus-visible {
   stroke-linejoin: round;
   stroke-width: 1.8;
   text-shadow: 0 0 12px rgba(101, 247, 255, 0.5);
+}
+
+body[data-game-state="upgrading"] .touch-controls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .sr-only {
@@ -712,9 +940,9 @@ noscript {
   }
 
   .icon-button {
-    width: 38px;
-    height: 38px;
-    padding: 9px;
+    width: 44px;
+    height: 44px;
+    padding: 10px;
   }
 
   .status-line {
@@ -738,10 +966,37 @@ noscript {
   }
 
   .powerup-status {
-    min-width: 80px;
-    min-height: 29px;
-    padding: 7px 9px;
+    min-width: 72px;
+    min-height: 35px;
+    padding: 9px 8px;
     font-size: 0.55rem;
+  }
+
+  .run-status {
+    position: fixed;
+    right: calc(12px + var(--safe-right));
+    bottom: calc(190px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+    display: grid;
+    grid-template-columns: auto minmax(112px, 1fr) auto;
+    gap: 6px;
+  }
+
+  .combo-status {
+    min-width: 62px;
+    padding-right: 8px;
+    padding-left: 8px;
+    gap: 4px;
+    font-size: 0.52rem;
+  }
+
+  .combo-status strong {
+    font-size: 0.74rem;
+  }
+
+  .flux-status {
+    width: 100%;
+    min-width: 0;
   }
 
   .screen-panel {
@@ -766,15 +1021,37 @@ noscript {
   }
 
   .joystick-zone {
-    left: calc(18px + var(--safe-left));
-    width: 116px;
-    height: 116px;
+    --joystick-size: 152px;
+    width: min(56vw, 300px);
+    height: min(40dvh, 320px);
   }
 
   .dash-button {
-    right: calc(21px + var(--safe-right));
-    width: 94px;
-    height: 94px;
+    width: 108px;
+    height: 108px;
+  }
+
+  .upgrade-panel {
+    padding: 28px 20px;
+  }
+
+  .upgrade-panel h2 {
+    font-size: 2.8rem;
+  }
+
+  .upgrade-prompt {
+    margin: 10px 0 15px;
+  }
+
+  .upgrade-options {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .upgrade-option {
+    min-height: 94px;
+    padding: 13px 15px;
+    gap: 5px;
   }
 }
 
@@ -788,13 +1065,23 @@ noscript {
   }
 
   .joystick-zone {
-    width: 106px;
-    height: 106px;
+    --joystick-size: 140px;
+    min-width: 176px;
+    min-height: 176px;
+  }
+
+  .joystick-knob {
+    width: 58px;
+    height: 58px;
   }
 
   .dash-button {
-    width: 88px;
-    height: 88px;
+    width: 100px;
+    height: 100px;
+  }
+
+  .run-status {
+    bottom: calc(174px + var(--safe-bottom));
   }
 }
 
@@ -848,24 +1135,95 @@ noscript {
     margin: 15px 0 10px;
   }
 
-  .joystick-zone,
-  .dash-button {
-    bottom: calc(12px + var(--safe-bottom));
-  }
-
   .joystick-zone {
-    width: 92px;
-    height: 92px;
+    --joystick-size: 124px;
+    right: calc(10px + var(--safe-right));
+    bottom: calc(8px + var(--safe-bottom));
+    width: min(48vw, 320px);
+    height: min(58dvh, 230px);
+    min-width: 170px;
+    min-height: 150px;
   }
 
   .joystick-knob {
-    width: 42px;
-    height: 42px;
+    width: 52px;
+    height: 52px;
   }
 
   .dash-button {
-    width: 80px;
-    height: 80px;
+    bottom: calc(14px + var(--safe-bottom));
+    left: calc(18px + var(--safe-left));
+    width: 96px;
+    height: 96px;
+  }
+
+  .run-status {
+    position: fixed;
+    right: calc(128px + var(--safe-right));
+    bottom: calc(14px + var(--safe-bottom));
+    left: calc(128px + var(--safe-left));
+    display: grid;
+    grid-template-columns: auto minmax(100px, 1fr) auto;
+  }
+
+  .upgrade-panel {
+    width: min(94vw, 820px);
+    padding: 16px 24px;
+  }
+
+  .upgrade-panel .screen-kicker {
+    margin-bottom: 5px;
+  }
+
+  .upgrade-panel h2 {
+    font-size: 2.2rem;
+  }
+
+  .upgrade-prompt {
+    margin: 6px 0 10px;
+  }
+
+  .upgrade-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .upgrade-option {
+    min-height: 112px;
+    padding: 11px 12px;
+    gap: 4px;
+  }
+
+  .upgrade-option strong,
+  .upgrade-option-title {
+    font-size: 0.88rem;
+  }
+
+  .upgrade-option span,
+  .upgrade-option-description {
+    font-size: 0.64rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 390px) {
+  .joystick-zone {
+    --joystick-size: 112px;
+    min-height: 132px;
+  }
+
+  .joystick-knob {
+    width: 48px;
+    height: 48px;
+  }
+
+  .dash-button {
+    width: 88px;
+    height: 88px;
+  }
+
+  .run-status {
+    right: calc(112px + var(--safe-right));
+    left: calc(112px + var(--safe-left));
   }
 }
 
