@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#050712" />
+    <meta name="color-scheme" content="dark" />
+    <title>霓虹突围</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell" aria-label="霓虹突围游戏区域">
+      <canvas id="game-canvas" aria-label="霓虹突围游戏画面">
+        当前浏览器不支持 Canvas，请升级浏览器后重试。
+      </canvas>
+
+      <div class="ambient-grid" aria-hidden="true"></div>
+
+      <header id="hud" class="hud" aria-label="游戏状态">
+        <div class="hud-topline">
+          <div class="hud-metrics">
+            <section class="metric metric-score" aria-label="当前分数">
+              <span class="metric-label">SCORE</span>
+              <strong id="score-value" class="metric-value">00000</strong>
+            </section>
+            <section class="metric" aria-label="本机最高分">
+              <span class="metric-label">BEST</span>
+              <strong id="best-value" class="metric-value metric-value-small">00000</strong>
+            </section>
+          </div>
+
+          <div class="hud-tools">
+            <section class="metric time-metric" aria-label="生存时间">
+              <span class="metric-label">TIME</span>
+              <strong id="time-value" class="metric-value metric-value-small">00:00</strong>
+            </section>
+            <button
+              id="pause-button"
+              class="icon-button"
+              type="button"
+              data-action="pause"
+              aria-label="暂停游戏"
+              title="暂停游戏"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect width="4" height="16" x="6" y="4" rx="1" />
+                <rect width="4" height="16" x="14" y="4" rx="1" />
+              </svg>
+            </button>
+            <button
+              id="mute-button"
+              class="icon-button"
+              type="button"
+              data-action="mute"
+              aria-label="关闭声音"
+              aria-pressed="false"
+              title="关闭声音"
+            >
+              <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg class="sound-off" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                <path d="m22 9-6 6" />
+                <path d="m16 9 6 6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="status-line">
+          <section class="dash-status" aria-label="冲刺冷却状态">
+            <div class="dash-copy">
+              <span>PHASE DASH</span>
+              <strong id="dash-label">就绪</strong>
+            </div>
+            <div class="dash-track" aria-hidden="true">
+              <span id="dash-fill" class="dash-fill"></span>
+            </div>
+          </section>
+          <div id="powerup-status" class="powerup-status" aria-live="polite">无强化</div>
+        </div>
+      </header>
+
+      <section id="start-screen" class="screen" aria-labelledby="game-title">
+        <div class="screen-panel start-panel">
+          <p class="screen-kicker">NEON SURVIVAL / 01</p>
+          <h1 id="game-title"><span>霓虹</span><span>突围</span></h1>
+          <button id="start-button" class="primary-button" type="button" data-action="start">
+            <span>进入霓虹区</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="pause-screen" class="screen hidden" aria-labelledby="pause-title">
+        <div class="screen-panel compact-panel">
+          <p class="screen-kicker">SYSTEM HOLD</p>
+          <h2 id="pause-title">暂停</h2>
+          <button id="resume-button" class="primary-button" type="button" data-action="resume">
+            <span>继续突围</span>
+            <span aria-hidden="true">▶</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="gameover-screen" class="screen hidden" aria-labelledby="gameover-title">
+        <div class="screen-panel result-panel">
+          <p class="screen-kicker danger-kicker">SIGNAL LOST</p>
+          <h2 id="gameover-title">信号中断</h2>
+          <div class="result-grid">
+            <div>
+              <span>本局得分</span>
+              <strong id="final-score">00000</strong>
+            </div>
+            <div>
+              <span>最高记录</span>
+              <strong id="final-best">00000</strong>
+            </div>
+          </div>
+          <p id="new-record" class="new-record hidden" aria-live="polite">NEW RECORD // 新纪录</p>
+          <button id="restart-button" class="primary-button" type="button" data-action="restart">
+            <span>再次突围</span>
+            <span aria-hidden="true">↻</span>
+          </button>
+        </div>
+      </section>
+
+      <div id="touch-controls" class="touch-controls" aria-label="触屏控制">
+        <div
+          id="joystick-zone"
+          class="joystick-zone"
+          role="group"
+          aria-label="移动摇杆"
+        >
+          <span class="joystick-ring" aria-hidden="true"></span>
+          <span id="joystick-knob" class="joystick-knob" aria-hidden="true"></span>
+        </div>
+        <button
+          id="dash-button"
+          class="dash-button"
+          type="button"
+          data-action="dash"
+          aria-label="冲刺"
+          title="冲刺"
+        >
+          <svg class="dash-button-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m13 17 5-5-5-5" />
+            <path d="m6 17 5-5-5-5" />
+          </svg>
+        </button>
+      </div>
+      <div id="live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    </main>
+
+    <noscript>请启用 JavaScript 后开始游戏。</noscript>
+    <script src="game.js"></script>
+  </body>
+</html>
