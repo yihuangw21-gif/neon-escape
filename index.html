@@ -80,7 +80,22 @@
               <span id="dash-fill" class="dash-fill"></span>
             </div>
           </section>
-          <div id="powerup-status" class="powerup-status" aria-live="polite">无强化</div>
+          <div class="run-status">
+            <div id="combo-status" class="combo-status" aria-live="polite" data-active="false">
+              <span>COMBO</span>
+              <strong>x1</strong>
+            </div>
+            <section class="flux-status" aria-label="超载能量">
+              <div class="flux-copy">
+                <span>FLUX</span>
+                <strong id="flux-label">0%</strong>
+              </div>
+              <div class="flux-track" aria-hidden="true">
+                <span id="flux-fill" class="flux-fill"></span>
+              </div>
+            </section>
+            <div id="powerup-status" class="powerup-status" aria-live="polite">无强化</div>
+          </div>
         </div>
       </header>
 
@@ -128,6 +143,15 @@
         </div>
       </section>
 
+      <section id="upgrade-screen" class="screen upgrade-screen hidden" aria-labelledby="upgrade-title">
+        <div class="screen-panel upgrade-panel">
+          <p id="upgrade-kicker" class="screen-kicker">SIGNAL EVOLUTION</p>
+          <h2 id="upgrade-title">选择强化</h2>
+          <p class="upgrade-prompt">选择一项，本局持续生效</p>
+          <div id="upgrade-options" class="upgrade-options" role="group" aria-label="升级选项"></div>
+        </div>
+      </section>
+
       <div id="touch-controls" class="touch-controls" aria-label="触屏控制">
         <div
           id="joystick-zone"
@@ -135,8 +159,10 @@
           role="group"
           aria-label="移动摇杆"
         >
-          <span class="joystick-ring" aria-hidden="true"></span>
-          <span id="joystick-knob" class="joystick-knob" aria-hidden="true"></span>
+          <span id="joystick-base" class="joystick-base" aria-hidden="true" data-active="false">
+            <span class="joystick-ring"></span>
+            <span id="joystick-knob" class="joystick-knob"></span>
+          </span>
         </div>
         <button
           id="dash-button"
@@ -147,8 +173,7 @@
           title="冲刺"
         >
           <svg class="dash-button-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m13 17 5-5-5-5" />
-            <path d="m6 17 5-5-5-5" />
+            <path d="M4 14a1 1 0 0 1-.78-1.63l9-11a.5.5 0 0 1 .87.45l-1.57 6.16A1 1 0 0 0 12.49 9H20a1 1 0 0 1 .78 1.63l-9 11a.5.5 0 0 1-.87-.45l1.57-6.16A1 1 0 0 0 11.51 14Z" />
           </svg>
         </button>
       </div>
